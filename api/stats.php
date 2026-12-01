@@ -1,6 +1,7 @@
 <?php
 // GET stats.php?granularidad=mes|trimestre|año&desde=&hasta=
-// Puntos netos (suma − resta, sin anulados) por persona y periodo.
+// Puntos netos de cada persona por periodo (misma regla que el saldo, sin anulados):
+// − eventos suyos que restan + eventos de su pareja que suman.
 require __DIR__ . '/comun.php';
 exigir_metodo('GET');
 $pareja = exigir_pareja();
@@ -8,10 +9,10 @@ $pareja = exigir_pareja();
 $gran = $_GET['granularidad'] ?? 'mes';
 if (!in_array($gran, ['mes', 'trimestre', 'año'], true)) error_api('La granularidad tiene que ser mes, trimestre o año.');
 
-$sql = 'SELECT usuario_id, fecha, coste, efecto FROM eventos WHERE usuario_id IN (:a, :b) AND anulado = 0';
+$sql = 'SELECT usuario_id, fecha, coste, efecto, anulado FROM eventos WHERE usuario_id IN (:a, :b) AND anulado = 0';
 $p = ['a' => $pareja[0], 'b' => $pareja[1]];
 if (!empty($_GET['desde'])) { $sql .= ' AND fecha >= :desde'; $p['desde'] = fecha_valida($_GET['desde']); }
-if (!empty($_GET['hasta'])) { $sql .= ' AND fecha <= :hasta'; $p['hasta'] = fecha_valida($_GET['hasta']); }
+if (!empty($_GET['hasta'])) { $sql .= ' AND DATE(fecha) <= :hasta'; $p['hasta'] = fecha_valida($_GET['hasta']); }
 $st = $pdo->prepare($sql);
 $st->execute($p);
 
@@ -26,9 +27,11 @@ $periodo = function (string $fecha) use ($gran): string {
 
 $totales = []; // [periodo][usuario_id] => puntos
 foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) {
-    $clave = $periodo($e['fecha']);
-    $uid = (int)$e['usuario_id'];
-    $totales[$clave][$uid] = ($totales[$clave][$uid] ?? 0) + efecto_con_signo($e['efecto'], (float)$e['coste']);
+    $clave = $periodo(substr($e['fecha'], 0, 10));
+    foreach ($pareja as $i => $id) {
+        $otro = $pareja[1 - $i];
+        $totales[$clave][$id] = ($totales[$clave][$id] ?? 0) + Evento::aplicarEfecto($e, $id, $otro);
+    }
 }
 ksort($totales);
 $periodos = array_map('strval', array_keys($totales)); // "2026" como texto, no número
