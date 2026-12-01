@@ -334,7 +334,8 @@ class LoveState {
 
     /** Pide las estadísticas (GET stats.php) y dibuja la gráfica con charts.js. */
     async renderizarGraficas() {
-        const datos = await pedirApi('stats.php', { granularidad: this.granularidad, desde: '', hasta: '' });
+        // desde/hasta son opcionales: no se envían vacíos
+        const datos = await pedirApi('stats.php', { granularidad: this.granularidad });
         if (datos.ok === false) return this.decirFreya(datos.error);
         if (typeof dibujarGrafica === 'function') dibujarGrafica(datos);
     }
