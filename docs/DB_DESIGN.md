@@ -1,6 +1,7 @@
 # DB_DESIGN.md — Diseño de base de datos `db_inter2`
 
-Aplicación tipo **FamilyCoins**: sistema de monedas ("Coins") entre usuarios, agrupados en parejas, que registran tareas/eventos que suman o restan saldo.
+Base de datos de **LovePoints**: puntos entre las dos personas de una pareja, que registran eventos que restan o suman saldo.
+Se crea con `db.sql` (en la raíz del proyecto). Las decisiones de diseño están en `MEETINGS.md`.
 
 ## 1. Información general
 
@@ -85,7 +86,7 @@ Cuentas de la aplicación (usuarios normales y superadmin).
 | `nombre` | `varchar(100)` | NO | — | | Nombre completo |
 | `email` | `varchar(150)` | NO | — | **UNIQUE** | Correo (login) |
 | `password_hash` | `varchar(255)` | NO | — | | Hash bcrypt (`$2y$10$…`) |
-| `codigo` | `varchar(50)` | NO | — | **UNIQUE** | Código público (`USER-001`, `ADM0001`) |
+| `codigo` | `varchar(50)` | NO | — | **UNIQUE** | Código personal: 3 letras + 4 dígitos (`ANA0001`) |
 | `rol` | `varchar(50)` | SÍ | `'usuario'` | | `usuario` o `superadmin` |
 | `saldo_inicial` | `decimal(10,2)` | SÍ | `NULL` | | Saldo de partida (NULL = 0) |
 | `activo` | `tinyint(1)` | SÍ | `1` | | Baja lógica (1 = activo) |
@@ -169,18 +170,15 @@ Valores actuales: `moneda_nombre = Coins`, `sistema_activo = true`, `version_app
 
 `configuracion` no tiene relaciones.
 
-## 5. Reglas de negocio deducidas de los datos
+## 5. Reglas de negocio
 
-- **Saldo del usuario** (no se almacena, se calcula):
-  ```sql
-  SELECT u.id,
-         COALESCE(u.saldo_inicial,0)
-       + COALESCE((SELECT SUM(r.importe) FROM recargas r WHERE r.usuario_id = u.id),0)
-       + COALESCE((SELECT SUM(CASE e.efecto WHEN 'suma' THEN e.coste
-                                            WHEN 'resta' THEN -e.coste END)
-                   FROM eventos e
-                   WHERE e.usuario_id = u.id AND e.anulado = 0),0) AS saldo
-  FROM usuarios u;
+- **Saldo del usuario** (no se almacena, lo calcula `api/saldos.php` con `Evento::aplicarEfecto()`; briefing, regla 3):
+  ```
+  saldo = saldo_inicial (NULL = 0)
+        + Σ recargas del usuario
+        − Σ coste de SUS eventos con efecto 'resta'
+        + Σ coste de los eventos de SU PAREJA con efecto 'suma'
+  (los eventos anulados no cuentan; el saldo puede ser negativo)
   ```
 - Un evento **copia** nombre, coste y efecto de la plantilla, así que editar o borrar una plantilla no altera el histórico.
 - En los datos de ejemplo, el `predefinido` pertenece a quien **registra** el evento (`registrado_por_id`), no a quien lo recibe.
@@ -210,3 +208,15 @@ Valores actuales: `moneda_nombre = Coins`, `sistema_activo = true`, `version_app
 | `eventos` | 3 (uno anulado) |
 | `recargas` | 3 |
 | `configuracion` | 3 |
+
+Cuentas para probar:
+
+| Usuario | Email | Contraseña | Código | Pareja |
+|---|---|---|---|---|
+| Ana Pérez | `ana.perez@email.com` | `password` | `ANA0001` | Carlos |
+| Carlos Gómez | `carlos.gomez@email.com` | `password` | `CAR0002` | Ana |
+| Elena Ruiz | `elena.ruiz@email.com` | `password` | `ELE0003` | David |
+| David Ortolá | `david.ortola@email.com` | `password` | `DAV0004` | Elena |
+| Super Admin | `admin@familycoins.local` | `Admin1234` | `ADM0001` | — |
+
+> Para volver a cargar los datos desde cero: borrar la base (`DROP DATABASE db_inter2;`) e importar `db.sql`.

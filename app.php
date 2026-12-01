@@ -68,7 +68,7 @@
                     <div class="campo">
                         <label for="evento-usuario">Persona</label>
                         <select id="evento-usuario" name="usuario_id" data-persona
-                                data-ayuda="¿A quién le suma o le resta los puntos?">
+                                data-ayuda="¿De quién es el evento? Si resta, se le quitan los puntos a esa persona; si suma, se le dan a su pareja.">
                             <option value="">— Elige —</option>
                         </select>
                     </div>

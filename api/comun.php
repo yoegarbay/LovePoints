@@ -1,7 +1,7 @@
 <?php
 /**
  * comun.php · Funciones que usan todos los endpoints de /api.
- * Contrato: docs/CONTRATO-API.md
+ * Contrato: docs/API.md
  *  - POST como formulario ($_POST), GET con parámetros ($_GET).
  *  - Respuesta JSON: { ok: true, ... } o { ok: false, error: "..." } + código HTTP.
  */
@@ -113,27 +113,13 @@ function opcional(string $campo): ?string {
     return $v === '' ? null : $v;
 }
 
-/**
- * EFECTO DE UN EVENTO (única función con esta lógica):
- * "suma" añade los puntos a la persona; "resta" se los quita.
- */
-function efecto_con_signo(string $efecto, float $coste): float {
-    return $efecto === 'suma' ? $coste : -$coste;
-}
+// El efecto de un evento sobre el saldo NO se calcula aquí: vive en un único método,
+// Evento::aplicarEfecto() de models/evento.php (briefing, regla 3):
+//   resta -> −coste para la persona del evento · suma -> +coste para su PAREJA.
+require_once __DIR__ . '/../models/evento.php';
 
-/** Genera un código único: 3 letras mayúsculas + 4 dígitos (p. ej. ABC1234). */
-function generar_codigo(): string {
-    global $pdo;
-    $letras = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    do {
-        $codigo = '';
-        for ($i = 0; $i < 3; $i++) $codigo .= $letras[random_int(0, 25)];
-        $codigo .= str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT);
-        $st = $pdo->prepare('SELECT COUNT(*) FROM usuarios WHERE codigo = :c');
-        $st->execute(['c' => $codigo]);
-    } while ($st->fetchColumn() > 0); // si ya existe, se repite
-    return $codigo;
-}
+// Alta, hash, código único (ABC1234) y búsqueda por email: clase User (models/user.php).
+require_once __DIR__ . '/../models/user.php';
 
 /** ¿Existe ya ese email? (opcionalmente sin contar a un usuario) */
 function email_ocupado(string $email, int $excepto = 0): bool {

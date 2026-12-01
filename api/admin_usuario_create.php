@@ -12,10 +12,7 @@ $rol = $_POST['rol'] ?? 'usuario';
 if (!in_array($rol, ['usuario', 'superadmin'], true)) error_api('Rol no válido.');
 if (email_ocupado($email)) error_api('Ya existe una cuenta con ese email.', 409);
 
-$st = $pdo->prepare('INSERT INTO usuarios (nombre, email, password_hash, codigo, rol, activo)
-                     VALUES (:n, :e, :p, :c, :r, 1)');
-$st->execute([
-    'n' => $nombre, 'e' => $email, 'p' => password_hash($password, PASSWORD_DEFAULT),
-    'c' => generar_codigo(), 'r' => $rol
-]);
-responder(['id' => (int)$pdo->lastInsertId()], 201);
+$user = new User();
+$nuevo = $user->create($nombre, $email, $password);   // hash y código ABC1234
+if ($rol !== 'usuario') $user->update($nuevo['id'], ['rol' => $rol]);
+responder(['id' => $nuevo['id']], 201);

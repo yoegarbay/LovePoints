@@ -7,7 +7,7 @@
  * Depende de: nada. charts.js (gráficas) se carga después.
  * Se carga  : en todas las páginas, con defer. Cada página
  *             dice quién es con <body data-pagina="...">.
- * Contrato  : nombres de endpoints y campos en docs/CONTRATO-API.md
+ * Contrato  : nombres de endpoints y campos en docs/API.md
  *             (acordado con el BE). Datos: POST como formulario
  *             ($_POST) o GET con parámetros; respuestas en JSON.
  * =======================================================*/
@@ -447,7 +447,7 @@ document.querySelectorAll('.boton-ver').forEach(boton => {
 
 // Botón «?» de Freya: ayuda de la página
 const AYUDAS = {
-    app: 'Arriba ves los puntos de cada uno. En «Eventos» puedes añadir, filtrar y ordenar (pulsa Fecha, Persona o Puntos). Los predefinidos rellenan el evento por ti.',
+    app: 'Arriba ves los puntos de cada uno. Un evento que resta le quita puntos a su persona; uno que suma se los da a su pareja. En «Eventos» puedes añadir, filtrar y ordenar (pulsa Fecha, Persona o Puntos).',
     admin: 'Aquí puedes dar de alta, editar o dar de baja usuarios, y crear o corregir parejas.'
 };
 const botonAyuda = document.querySelector('.freya-ayuda');
