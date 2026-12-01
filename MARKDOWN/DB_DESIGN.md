@@ -1,35 +1,31 @@
-# Diseño de Base de Datos --- `db_inter2`
+# DB_DESIGN.md — Diseño de base de datos `db_inter2`
 
-## 1. Resumen
+Aplicación tipo **FamilyCoins**: sistema de monedas ("Coins") entre usuarios, agrupados en parejas, que registran tareas/eventos que suman o restan saldo.
 
-La base de datos `db_inter2` está diseñada para gestionar usuarios,
-parejas de usuarios, conceptos predefinidos, eventos económicos,
-recargas de saldo y parámetros generales de configuración.
+## 1. Información general
 
-El modelo permite: - Registrar usuarios con credenciales, código
-identificativo, rol y estado. - Asociar usuarios por parejas. - Definir
-conceptos reutilizables con un coste y un efecto (`suma` o `resta`). -
-Registrar eventos aplicados a usuarios, indicando quién los registró. -
-Añadir recargas al saldo de un usuario. - Almacenar opciones globales de
-la aplicación.
-
-**Motor y sintaxis:** el script utiliza sintaxis de MySQL (por ejemplo,
-`AUTO_INCREMENT`, `ENGINE` implícito, `USE` y `ON DELETE`). No se
-especifica una versión concreta del servidor.
+| Elemento | Valor |
+|---|---|
+| Base de datos | `db_inter2` |
+| Motor | MySQL 8.0.46 |
+| Almacenamiento | InnoDB |
+| Charset / Collation | `utf8mb4` / `utf8mb4_0900_ai_ci` |
+| Zona horaria del dump | `+00:00` (UTC) |
+| Nº de tablas | 6 |
 
 ## 2. Diagrama entidad-relación
 
-``` mermaid
+```mermaid
 erDiagram
-    USUARIOS ||--o{ PREDEFINIDOS : "define"
-    USUARIOS ||--o{ EVENTOS : "recibe"
-    USUARIOS ||--o{ EVENTOS : "registra"
-    PREDEFINIDOS o|--o{ EVENTOS : "sirve de base"
-    USUARIOS ||--o| PAREJAS : "participa como usuario_1"
-    USUARIOS ||--o| PAREJAS : "participa como usuario_2"
-    USUARIOS ||--o{ RECARGAS : "recibe"
+    usuarios ||--o{ eventos : "usuario_id (afectado)"
+    usuarios ||--o{ eventos : "registrado_por_id"
+    usuarios ||--o{ predefinidos : "usuario_id (propietario)"
+    usuarios ||--o{ recargas : "usuario_id"
+    usuarios ||--o| parejas : "usuario_1_id"
+    usuarios ||--o| parejas : "usuario_2_id"
+    predefinidos ||--o{ eventos : "predefinido_id (opcional)"
 
-    USUARIOS {
+    usuarios {
         int id PK
         varchar nombre
         varchar email UK
@@ -37,23 +33,23 @@ erDiagram
         varchar codigo UK
         varchar rol
         decimal saldo_inicial
-        boolean activo
+        tinyint activo
         timestamp created_at
     }
-    PAREJAS {
+    parejas {
         int id PK
-        int usuario_1_id FK,UK
-        int usuario_2_id FK,UK
+        int usuario_1_id FK_UK
+        int usuario_2_id FK_UK
         timestamp created_at
     }
-    PREDEFINIDOS {
+    predefinidos {
         int id PK
         int usuario_id FK
         varchar nombre
         decimal coste
         text efecto
     }
-    EVENTOS {
+    eventos {
         int id PK
         int usuario_id FK
         int registrado_por_id FK
@@ -62,17 +58,17 @@ erDiagram
         datetime fecha
         decimal coste
         text efecto
-        boolean anulado
+        tinyint anulado
         timestamp created_at
     }
-    RECARGAS {
+    recargas {
         int id PK
         int usuario_id FK
         decimal importe
         datetime fecha
         varchar motivo
     }
-    CONFIGURACION {
+    configuracion {
         varchar clave PK
         text valor
     }
@@ -80,374 +76,137 @@ erDiagram
 
 ## 3. Tablas
 
-### 3.1. `usuarios`
-
-Almacena las cuentas de las personas que utilizan la aplicación.
-
-  -----------------------------------------------------------------------------------
-  Campo             Tipo              Restricciones / valor por     Descripción
-                                      defecto                       
-  ----------------- ----------------- ----------------------------- -----------------
-  `id`              `INT`             PK, `AUTO_INCREMENT`          Identificador
-                                                                    interno del
-                                                                    usuario.
-
-  `nombre`          `VARCHAR(100)`    `NOT NULL`                    Nombre visible.
-
-  `email`           `VARCHAR(150)`    `NOT NULL`, `UNIQUE`          Correo
-                                                                    electrónico
-                                                                    único.
-
-  `password_hash`   `VARCHAR(255)`    `NOT NULL`                    Hash de la
-                                                                    contraseña; no
-                                                                    debe almacenar
-                                                                    texto plano.
-
-  `codigo`          `VARCHAR(50)`     `NOT NULL`, `UNIQUE`          Código
-                                                                    identificativo
-                                                                    único.
-
-  `rol`             `VARCHAR(50)`     `DEFAULT 'usuario'`           Rol de la cuenta.
-
-  `saldo_inicial`   `DECIMAL(10,2)`   `NULL`                        Saldo inicial
-                                                                    opcional.
-
-  `activo`          `BOOLEAN`         `DEFAULT TRUE`                Indica si la
-                                                                    cuenta está
-                                                                    activa.
-
-  `created_at`      `TIMESTAMP`       `DEFAULT CURRENT_TIMESTAMP`   Fecha de creación
-                                                                    del registro.
-  -----------------------------------------------------------------------------------
-
-**Relaciones:** es la tabla principal. Se referencia desde `parejas`,
-`predefinidos`, `eventos` (dos roles distintos) y `recargas`.
-
-### 3.2. `parejas`
-
-Relaciona dos usuarios en una asociación denominada pareja.
-
-  -----------------------------------------------------------------------------------
-  Campo             Tipo              Restricciones / valor por     Descripción
-                                      defecto                       
-  ----------------- ----------------- ----------------------------- -----------------
-  `id`              `INT`             PK, `AUTO_INCREMENT`          Identificador de
-                                                                    la relación.
-
-  `usuario_1_id`    `INT`             `NOT NULL`, `UNIQUE`, FK      Primer usuario
-                                                                    asociado.
-
-  `usuario_2_id`    `INT`             `NOT NULL`, `UNIQUE`, FK      Segundo usuario
-                                                                    asociado.
-
-  `created_at`      `TIMESTAMP`       `DEFAULT CURRENT_TIMESTAMP`   Fecha de
-                                                                    creación.
-  -----------------------------------------------------------------------------------
-
-**Restricciones:** - `usuario_1_id` referencia `usuarios.id`, con
-`ON DELETE CASCADE`. - `usuario_2_id` referencia `usuarios.id`, con
-`ON DELETE CASCADE`. - `chk_diferentes_usuarios` impide que ambos
-identificadores sean iguales. - Cada columna tiene una restricción
-`UNIQUE` independiente: un usuario no puede repetirse en la misma
-posición en más de una fila.
-
-**Importante:** el esquema no impide que un usuario aparezca como
-`usuario_1_id` en una fila y como `usuario_2_id` en otra. Tampoco impide
-duplicar la misma pareja invirtiendo el orden de los identificadores. Si
-la regla de negocio exige que cada usuario pertenezca como máximo a una
-pareja, hace falta validación adicional o rediseñar la restricción.
-
-### 3.3. `predefinidos`
-
-Guarda conceptos reutilizables que un usuario puede seleccionar al
-registrar un evento.
-
-  ------------------------------------------------------------------------
-  Campo             Tipo              Restricciones /    Descripción
-                                      valor por defecto  
-  ----------------- ----------------- ------------------ -----------------
-  `id`              `INT`             PK,                Identificador del
-                                      `AUTO_INCREMENT`   concepto.
-
-  `usuario_id`      `INT`             `NOT NULL`, FK     Usuario
-                                                         propietario del
-                                                         concepto.
-
-  `nombre`          `VARCHAR(100)`    `NOT NULL`         Nombre del
-                                                         concepto.
-
-  `coste`           `DECIMAL(10,2)`   `NOT NULL`         Importe asociado.
-
-  `efecto`          `TEXT`            Nullable           Tipo de efecto o
-                                                         indicación
-                                                         asociada.
-  ------------------------------------------------------------------------
-
-**Restricciones y relaciones:** - `usuario_id` referencia `usuarios.id`,
-con `ON DELETE CASCADE`. - `uq_usuario_nombre` hace único el nombre
-dentro de cada usuario; dos usuarios distintos sí pueden tener un
-predefinido con el mismo nombre.
-
-### 3.4. `eventos`
-
-Registra movimientos o acciones económicas aplicadas a un usuario.
-
-  ---------------------------------------------------------------------------------------
-  Campo                 Tipo              Restricciones / valor por     Descripción
-                                          defecto                       
-  --------------------- ----------------- ----------------------------- -----------------
-  `id`                  `INT`             PK, `AUTO_INCREMENT`          Identificador del
-                                                                        evento.
-
-  `usuario_id`          `INT`             `NOT NULL`, FK                Usuario al que se
-                                                                        aplica el evento.
-
-  `registrado_por_id`   `INT`             `NOT NULL`, FK                Usuario que
-                                                                        registra el
-                                                                        evento.
-
-  `predefinido_id`      `INT`             Nullable, FK                  Concepto
-                                                                        predefinido de
-                                                                        origen, si
-                                                                        existe.
-
-  `nombre`              `VARCHAR(100)`    `NOT NULL`                    Nombre o
-                                                                        descripción
-                                                                        breve.
-
-  `fecha`               `DATETIME`        `NOT NULL`                    Fecha y hora del
-                                                                        evento.
-
-  `coste`               `DECIMAL(10,2)`   `NOT NULL`                    Importe del
-                                                                        evento.
-
-  `efecto`              `TEXT`            Nullable                      Efecto asociado,
-                                                                        por ejemplo
-                                                                        `suma` o `resta`
-                                                                        en los datos de
-                                                                        ejemplo.
-
-  `anulado`             `BOOLEAN`         `DEFAULT FALSE`               Marca si el
-                                                                        evento está
-                                                                        anulado.
-
-  `created_at`          `TIMESTAMP`       `DEFAULT CURRENT_TIMESTAMP`   Fecha de creación
-                                                                        del registro.
-  ---------------------------------------------------------------------------------------
-
-**Relaciones y borrado:** - `usuario_id` referencia `usuarios.id`, con
-`ON DELETE CASCADE`. - `registrado_por_id` también referencia
-`usuarios.id`, con `ON DELETE CASCADE`. - `predefinido_id` referencia
-`predefinidos.id`, con `ON DELETE SET NULL`: si se elimina el
-predefinido, el evento permanece y pierde esa referencia.
-
-El evento conserva `nombre`, `coste` y `efecto` propios. Por tanto, el
-registro contiene una copia de esos datos y no depende de consultar el
-predefinido para conocer los valores históricos.
-
-### 3.5. `recargas`
-
-Registra importes añadidos al saldo de un usuario.
-
-  -----------------------------------------------------------------------------------
-  Campo             Tipo              Restricciones / valor por     Descripción
-                                      defecto                       
-  ----------------- ----------------- ----------------------------- -----------------
-  `id`              `INT`             PK, `AUTO_INCREMENT`          Identificador de
-                                                                    la recarga.
-
-  `usuario_id`      `INT`             `NOT NULL`, FK                Usuario que
-                                                                    recibe la
-                                                                    recarga.
-
-  `importe`         `DECIMAL(10,2)`   `NOT NULL`                    Importe añadido.
-
-  `fecha`           `DATETIME`        `NOT NULL`,                   Fecha y hora de
-                                      `DEFAULT CURRENT_TIMESTAMP`   la recarga.
-
-  `motivo`          `VARCHAR(255)`    Nullable                      Motivo o
-                                                                    descripción.
-  -----------------------------------------------------------------------------------
-
-`usuario_id` referencia `usuarios.id`, con `ON DELETE CASCADE`.
-
-### 3.6. `configuracion`
-
-Almacena parámetros globales de la aplicación como pares clave-valor.
-
-  Campo     Tipo             Restricciones / valor por defecto   Descripción
-  --------- ---------------- ----------------------------------- ------------------------------
-  `clave`   `VARCHAR(100)`   PK                                  Nombre único de la opción.
-  `valor`   `TEXT`           `NOT NULL`                          Valor almacenado como texto.
-
-No tiene relaciones con otras tablas.
-
-## 4. Relaciones y cardinalidades
-
-  -----------------------------------------------------------------------------------
-  Origen            Destino                       Cardinalidad      Significado
-                                                  aproximada        
-  ----------------- ----------------------------- ----------------- -----------------
-  `usuarios`        `parejas.usuario_1_id`        1 a 0..1 por      Un usuario puede
-                                                  columna           aparecer como
-                                                                    primer miembro
-                                                                    en, como máximo,
-                                                                    una fila.
-
-  `usuarios`        `parejas.usuario_2_id`        1 a 0..1 por      Un usuario puede
-                                                  columna           aparecer como
-                                                                    segundo miembro
-                                                                    en, como máximo,
-                                                                    una fila.
-
-  `usuarios`        `predefinidos`                1 a N             Un usuario puede
-                                                                    definir varios
-                                                                    conceptos.
-
-  `usuarios`        `eventos.usuario_id`          1 a N             Un usuario puede
-                                                                    recibir varios
-                                                                    eventos.
-
-  `usuarios`        `eventos.registrado_por_id`   1 a N             Un usuario puede
-                                                                    registrar varios
-                                                                    eventos.
-
-  `predefinidos`    `eventos`                     1 a 0..N          Un concepto puede
-                                                                    utilizarse en
-                                                                    varios eventos;
-                                                                    un evento puede
-                                                                    no tener
-                                                                    predefinido.
-
-  `usuarios`        `recargas`                    1 a N             Un usuario puede
-                                                                    tener varias
-                                                                    recargas.
-  -----------------------------------------------------------------------------------
-
-## 5. Reglas de integridad identificadas
-
-El SQL define explícitamente estas reglas:
-
-1.  El email y el código de usuario son únicos.
-2.  Una pareja no puede contener dos veces el mismo usuario en sus dos
-    columnas.
-3.  Los nombres de predefinidos son únicos por usuario.
-4.  Los registros dependientes de un usuario se eliminan en cascada al
-    borrar ese usuario.
-5.  Al borrar un predefinido, los eventos asociados se conservan y su
-    `predefinido_id` pasa a `NULL`.
-6.  Los campos obligatorios están marcados con `NOT NULL`; otros, como
-    `saldo_inicial`, `efecto`, `motivo` y `predefinido_id`, admiten
-    `NULL`.
-
-## 6. Cálculo del saldo: interpretación y límites
-
-El esquema contiene `usuarios.saldo_inicial`, eventos con `coste` y
-`efecto`, y recargas con `importe`. Esto sugiere que el saldo podría
-calcularse a partir de un saldo inicial, las recargas y los eventos.
-
-Una interpretación posible ---**no implementada ni garantizada por el
-SQL**--- sería:
-
-``` text
-saldo = saldo_inicial
-      + suma(recargas.importe)
-      + suma(eventos activos con efecto "suma")
-      - suma(eventos activos con efecto "resta")
-```
-
-El script no define: - Una consulta, vista, función o trigger que
-calcule el saldo. - El tratamiento de `saldo_inicial = NULL`. - Una
-restricción `CHECK` que limite `efecto` a `suma` o `resta`. - Una
-restricción que impida importes negativos. - Si `anulado = TRUE` debe
-excluirse siempre del saldo (es la interpretación más natural, pero la
-aplicación debe confirmarla).
-
-Conviene centralizar esta regla en la lógica de negocio o en una
-vista/consulta compartida para evitar resultados diferentes entre
-pantallas.
-
-## 7. Datos iniciales incluidos
-
-El script crea la base `db_inter2`, selecciona esa base y carga datos de
-demostración:
-
--   **Usuarios:** cuatro usuarios con rol `usuario` y un usuario con rol
-    `superadmin`.
--   **Parejas:** dos relaciones, con los identificadores `(1, 2)` y
-    `(3, 4)`.
--   **Predefinidos:** cuatro conceptos de ejemplo, asociados a los
-    usuarios 1, 2 y 3.
--   **Eventos:** tres eventos de ejemplo; uno aparece marcado como
-    anulado.
--   **Recargas:** tres recargas de ejemplo.
--   **Configuración:** `moneda_nombre = Coins`, `sistema_activo = true`
-    y `version_app = 1.0.0`.
-
-El script inserta los datos de ejemplo suponiendo que los
-identificadores autogenerados comienzan en 1 y se asignan en el orden de
-inserción. Si se ejecuta sobre una base que ya contiene datos, esa
-suposición puede no cumplirse.
-
-## 8. Observaciones y mejoras recomendadas
-
-Estas son recomendaciones de diseño; **no forman parte de las
-restricciones que actualmente declara el SQL**.
-
-1.  **Restringir `efecto`:** sustituir `TEXT` por un tipo más acotado
-    (`VARCHAR`) y añadir una validación para aceptar únicamente los
-    valores previstos, por ejemplo `suma` y `resta`.
-2.  **Validar importes:** valorar restricciones para que `coste` e
-    `importe` sean mayores o iguales que cero, si esa es la regla de
-    negocio.
-3.  **Aclarar la unicidad de parejas:** si un usuario solo puede
-    pertenecer a una pareja, independientemente de la posición,
-    implementar una restricción o estructura que garantice esa
-    condición.
-4.  **Índices para consultas:** revisar índices en
-    `eventos(usuario_id, fecha)`, `eventos(registrado_por_id)`,
-    `recargas(usuario_id, fecha)` y `predefinidos(usuario_id)`. Las
-    claves primarias y restricciones `UNIQUE` ya crean sus índices
-    correspondientes.
-5.  **Historial y borrados:** los `ON DELETE CASCADE` eliminan eventos y
-    recargas cuando se borra un usuario. Si se necesita conservar
-    trazabilidad financiera, considerar desactivar usuarios en lugar de
-    borrarlos o definir una política de retención.
-6.  **Contraseñas:** mantener únicamente hashes generados con un
-    algoritmo adecuado y revisar que las credenciales de demostración no
-    se reutilicen en producción.
-7.  **Roles:** considerar una tabla de roles o una validación de valores
-    permitidos si los roles van a crecer.
-8.  **Auditoría:** si se requiere trazabilidad, añadir información sobre
-    modificaciones y anulaciones, no solo la fecha de creación.
-9.  **Configuración tipada:** los valores de `configuracion` son texto;
-    la aplicación debe convertirlos y validarlos según el uso esperado.
-
-## 9. Resumen de claves foráneas
-
-  -----------------------------------------------------------------------------
-  Tabla hija        Campo                 Tabla y campo       Acción al borrar
-                                          referenciado        el padre
-  ----------------- --------------------- ------------------- -----------------
-  `parejas`         `usuario_1_id`        `usuarios.id`       `CASCADE`
-
-  `parejas`         `usuario_2_id`        `usuarios.id`       `CASCADE`
-
-  `predefinidos`    `usuario_id`          `usuarios.id`       `CASCADE`
-
-  `eventos`         `usuario_id`          `usuarios.id`       `CASCADE`
-
-  `eventos`         `registrado_por_id`   `usuarios.id`       `CASCADE`
-
-  `eventos`         `predefinido_id`      `predefinidos.id`   `SET NULL`
-
-  `recargas`        `usuario_id`          `usuarios.id`       `CASCADE`
-  -----------------------------------------------------------------------------
-
-## 10. Alcance del documento
-
-Este documento describe el esquema y los datos de ejemplo presentes en
-`db.sql`. No presupone funcionalidades de aplicación que no estén
-expresadas en ese archivo. Las reglas señaladas como interpretación o
-recomendación deben confirmarse con los requisitos funcionales antes de
-implementarse.
+### 3.1 `usuarios`
+Cuentas de la aplicación (usuarios normales y superadmin).
+
+| Campo | Tipo | Nulo | Por defecto | Clave / Restricción | Descripción |
+|---|---|---|---|---|---|
+| `id` | `int` | NO | AUTO_INCREMENT | **PK** | Identificador |
+| `nombre` | `varchar(100)` | NO | — | | Nombre completo |
+| `email` | `varchar(150)` | NO | — | **UNIQUE** | Correo (login) |
+| `password_hash` | `varchar(255)` | NO | — | | Hash bcrypt (`$2y$10$…`) |
+| `codigo` | `varchar(50)` | NO | — | **UNIQUE** | Código público (`USER-001`, `ADM0001`) |
+| `rol` | `varchar(50)` | SÍ | `'usuario'` | | `usuario` o `superadmin` |
+| `saldo_inicial` | `decimal(10,2)` | SÍ | `NULL` | | Saldo de partida (NULL = 0) |
+| `activo` | `tinyint(1)` | SÍ | `1` | | Baja lógica (1 = activo) |
+| `created_at` | `timestamp` | SÍ | `CURRENT_TIMESTAMP` | | Fecha de alta |
+
+### 3.2 `parejas`
+Une dos usuarios en una pareja.
+
+| Campo | Tipo | Nulo | Por defecto | Clave / Restricción | Descripción |
+|---|---|---|---|---|---|
+| `id` | `int` | NO | AUTO_INCREMENT | **PK** | Identificador |
+| `usuario_1_id` | `int` | NO | — | **FK → usuarios.id**, **UNIQUE**, `ON DELETE CASCADE` | Primer miembro |
+| `usuario_2_id` | `int` | NO | — | **FK → usuarios.id**, **UNIQUE**, `ON DELETE CASCADE` | Segundo miembro |
+| `created_at` | `timestamp` | SÍ | `CURRENT_TIMESTAMP` | | Fecha de creación |
+
+> La tabla no muestra cláusula `ENGINE` en el dump porque tiene una restricción `CHECK` (phpMyAdmin no la vuelca por separado). Lo habitual es `CHECK (usuario_1_id <> usuario_2_id)`; conviene verificarla con `SHOW CREATE TABLE parejas;`.
+
+### 3.3 `predefinidos`
+Plantillas de tareas reutilizables, propiedad de un usuario.
+
+| Campo | Tipo | Nulo | Por defecto | Clave / Restricción | Descripción |
+|---|---|---|---|---|---|
+| `id` | `int` | NO | AUTO_INCREMENT | **PK** | Identificador |
+| `usuario_id` | `int` | NO | — | **FK → usuarios.id**, `ON DELETE CASCADE` | Propietario de la plantilla |
+| `nombre` | `varchar(100)` | NO | — | **UNIQUE** (`usuario_id`, `nombre`) | Nombre de la tarea |
+| `coste` | `decimal(10,2)` | NO | — | | Importe en Coins |
+| `efecto` | `text` | SÍ | `NULL` | | `suma` o `resta` |
+
+### 3.4 `eventos`
+Registro de tareas realizadas; es el "libro de movimientos" de la app.
+
+| Campo | Tipo | Nulo | Por defecto | Clave / Restricción | Descripción |
+|---|---|---|---|---|---|
+| `id` | `int` | NO | AUTO_INCREMENT | **PK** | Identificador |
+| `usuario_id` | `int` | NO | — | **FK → usuarios.id**, `ON DELETE CASCADE` | Usuario al que afecta el movimiento |
+| `registrado_por_id` | `int` | NO | — | **FK → usuarios.id**, `ON DELETE CASCADE` | Quien lo registra |
+| `predefinido_id` | `int` | SÍ | `NULL` | **FK → predefinidos.id**, `ON DELETE SET NULL` | Plantilla de origen (opcional) |
+| `nombre` | `varchar(100)` | NO | — | | Nombre (copia, independiente de la plantilla) |
+| `fecha` | `datetime` | NO | — | | Fecha/hora del evento |
+| `coste` | `decimal(10,2)` | NO | — | | Importe (copia) |
+| `efecto` | `text` | SÍ | `NULL` | | `suma` o `resta` (copia) |
+| `anulado` | `tinyint(1)` | SÍ | `0` | | Anulación lógica |
+| `created_at` | `timestamp` | SÍ | `CURRENT_TIMESTAMP` | | Fecha de registro |
+
+Índices: `usuario_id`, `registrado_por_id`, `predefinido_id`.
+
+### 3.5 `recargas`
+Ingresos de monedas (bonos, recompensas, ajustes).
+
+| Campo | Tipo | Nulo | Por defecto | Clave / Restricción | Descripción |
+|---|---|---|---|---|---|
+| `id` | `int` | NO | AUTO_INCREMENT | **PK** | Identificador |
+| `usuario_id` | `int` | NO | — | **FK → usuarios.id**, `ON DELETE CASCADE` | Usuario que recibe |
+| `importe` | `decimal(10,2)` | NO | — | | Cantidad recargada |
+| `fecha` | `datetime` | NO | `CURRENT_TIMESTAMP` | | Fecha de la recarga |
+| `motivo` | `varchar(255)` | SÍ | `NULL` | | Descripción |
+
+Índice: `usuario_id`.
+
+### 3.6 `configuracion`
+Parámetros globales clave/valor.
+
+| Campo | Tipo | Nulo | Clave | Descripción |
+|---|---|---|---|---|
+| `clave` | `varchar(100)` | NO | **PK** | Nombre del parámetro |
+| `valor` | `text` | NO | | Valor (siempre texto) |
+
+Valores actuales: `moneda_nombre = Coins`, `sistema_activo = true`, `version_app = 1.0.0`.
+
+## 4. Relaciones
+
+| Origen | Destino | Cardinalidad | Al borrar el padre |
+|---|---|---|---|
+| `eventos.usuario_id` | `usuarios.id` | N : 1 | CASCADE |
+| `eventos.registrado_por_id` | `usuarios.id` | N : 1 | CASCADE |
+| `eventos.predefinido_id` | `predefinidos.id` | N : 1 (opcional) | SET NULL |
+| `predefinidos.usuario_id` | `usuarios.id` | N : 1 | CASCADE |
+| `recargas.usuario_id` | `usuarios.id` | N : 1 | CASCADE |
+| `parejas.usuario_1_id` | `usuarios.id` | 1 : 0..1 | CASCADE |
+| `parejas.usuario_2_id` | `usuarios.id` | 1 : 0..1 | CASCADE |
+
+`configuracion` no tiene relaciones.
+
+## 5. Reglas de negocio deducidas de los datos
+
+- **Saldo del usuario** (no se almacena, se calcula):
+  ```sql
+  SELECT u.id,
+         COALESCE(u.saldo_inicial,0)
+       + COALESCE((SELECT SUM(r.importe) FROM recargas r WHERE r.usuario_id = u.id),0)
+       + COALESCE((SELECT SUM(CASE e.efecto WHEN 'suma' THEN e.coste
+                                            WHEN 'resta' THEN -e.coste END)
+                   FROM eventos e
+                   WHERE e.usuario_id = u.id AND e.anulado = 0),0) AS saldo
+  FROM usuarios u;
+  ```
+- Un evento **copia** nombre, coste y efecto de la plantilla, así que editar o borrar una plantilla no altera el histórico.
+- En los datos de ejemplo, el `predefinido` pertenece a quien **registra** el evento (`registrado_por_id`), no a quien lo recibe.
+- Los eventos no se borran: se marcan con `anulado = 1` y se excluyen del saldo.
+- Un usuario solo puede aparecer una vez como `usuario_1_id` y una vez como `usuario_2_id`.
+
+## 6. Mejoras recomendadas
+
+1. **`efecto` como `ENUM('suma','resta') NOT NULL`** (o `CHECK`) en `eventos` y `predefinidos`; ahora es `text` y admite cualquier valor.
+2. **`rol` como `ENUM('usuario','superadmin')`** o `CHECK`, con `NOT NULL`.
+3. **Impedir que un usuario esté en dos parejas**: ahora podría estar en la posición 1 de una y la 2 de otra. Opciones: guardar siempre `usuario_1_id < usuario_2_id` con `CHECK` o usar una tabla `pareja_miembros` con `UNIQUE(usuario_id)`.
+4. **`CHECK (coste > 0)`** en `eventos` y `predefinidos`; el signo ya lo da `efecto`.
+5. **Índice compuesto** `eventos (usuario_id, anulado, fecha)` para consultas de saldo e histórico.
+6. **`recargas`**: añadir `registrado_por_id` (auditoría) y `created_at`.
+7. **`saldo_inicial NOT NULL DEFAULT 0.00`** para evitar tratar NULL (el usuario 3 lo tiene a NULL).
+8. **Validar que el `registrado_por_id` sea de la misma pareja** que `usuario_id` (a nivel de aplicación o trigger).
+9. **Seguridad**: los 4 usuarios de ejemplo comparten el mismo `password_hash`; es válido para pruebas, pero cámbialos y no uses estos datos ni la cuenta `admin@familycoins.local` en producción.
+10. `usuario_1_id`/`usuario_2_id` de `parejas` y `eventos` usan `CASCADE`: borrar un usuario elimina su historial. Si el histórico debe conservarse, usar solo baja lógica (`activo = 0`) y `ON DELETE RESTRICT`.
+
+## 7. Datos de ejemplo cargados
+
+| Tabla | Filas |
+|---|---|
+| `usuarios` | 5 (4 usuarios + 1 superadmin) |
+| `parejas` | 2 (Ana–Carlos, Elena–David) |
+| `predefinidos` | 4 |
+| `eventos` | 3 (uno anulado) |
+| `recargas` | 3 |
+| `configuracion` | 3 |
