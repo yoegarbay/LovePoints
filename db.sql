@@ -63,15 +63,16 @@ CREATE TABLE configuracion (
     valor TEXT NOT NULL
 );
 
+-- Usuarios de prueba (password: password). Código: 3 letras + 4 números.
 INSERT INTO usuarios (nombre, email, password_hash, codigo, rol, saldo_inicial, activo) VALUES
-('Ana Pérez', 'ana.perez@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'USER-001', 'usuario', 50.00, TRUE),
-('Carlos Gómez', 'carlos.gomez@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'USER-002', 'usuario', 100.00, TRUE),
-('Elena Ruiz', 'elena.ruiz@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'USER-003', 'usuario', NULL, TRUE),
-('David Ortolá', 'david.ortola@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'USER-004', 'usuario', 20.50, TRUE);
+('Ana Pérez', 'ana.perez@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'ANA0001', 'usuario', 50.00, TRUE),
+('Carlos Gómez', 'carlos.gomez@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'CAR0002', 'usuario', 100.00, TRUE),
+('Elena Ruiz', 'elena.ruiz@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'ELE0003', 'usuario', NULL, TRUE),
+('David Ortolá', 'david.ortola@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'DAV0004', 'usuario', 20.50, TRUE);
 
 -- Usuario superadmin de prueba (password: Admin1234)
 INSERT INTO usuarios (nombre, email, password_hash, codigo, rol, saldo_inicial, activo) VALUES
-('Super Admin', 'admin@familycoins.local', '$2y$10$e0MYzXyjpJS7Pd0RVvHwHe1HlCS4bZJ18JuywdB5p1n7Fk9bXy2Uu', 'ADM0001', 'superadmin', 0.00, TRUE);
+('Super Admin', 'admin@familycoins.local', '$2y$10$H/Ar.5gOETe6Ge6BOZvFReeHMmVhnT3kC8kTsSZ/ro3BtWp8SFfIG', 'ADM0001', 'superadmin', 0.00, TRUE);
 
 INSERT INTO parejas (usuario_1_id, usuario_2_id) VALUES
 (1, 2),
