@@ -1,15 +1,15 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
-session_start();
+// POST recarga_create.php · Suma puntos a una persona de la pareja.
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+$pareja = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$data = json_decode(file_get_contents("php://input"), true);
+$usuario_id = (int)($_POST['usuario_id'] ?? 0);
+if (!in_array($usuario_id, $pareja, true)) error_api('Elige a una persona de la pareja.');
+$importe = numero_positivo('importe');
+$fecha = fecha_valida($_POST['fecha'] ?? '');
+$motivo = opcional('motivo');
 
-$stmt = $pdo->prepare("INSERT INTO recargas (usuario_id, importe, motivo) VALUES (:uid, :imp, :mot)");
-$stmt->execute([
-    'uid' => $_SESSION['usuario_id'], 'imp' => $data['importe'], 'mot' => $data['motivo'] ?? ''
-]);
-echo json_encode(["success" => true, "id" => $pdo->lastInsertId()]);
-?>
+$st = $pdo->prepare('INSERT INTO recargas (usuario_id, importe, fecha, motivo) VALUES (:u, :i, :f, :m)');
+$st->execute(['u' => $usuario_id, 'i' => $importe, 'f' => $fecha, 'm' => $motivo]);
+responder(['id' => (int)$pdo->lastInsertId()], 201);

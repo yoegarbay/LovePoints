@@ -1,20 +1,20 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
-session_start();
+// GET check_login.php · ¿Hay sesión? ¿Tiene pareja? Datos del usuario.
+require __DIR__ . '/comun.php';
+exigir_metodo('GET');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); echo json_encode(["ok" => false, "error" => "Método no permitido"]); exit; }
+$u = !empty($_SESSION['usuario_id']) ? usuario_por_id((int)$_SESSION['usuario_id']) : null;
 
-if (isset($_SESSION['usuario_id'])) {
-    $uid = $_SESSION['usuario_id'];
-    
-    $stmt = $pdo->prepare("SELECT id FROM parejas WHERE usuario_1_id = :id OR usuario_2_id = :id");
-    $stmt->execute(['id' => $uid]);
-    $tiene_pareja = $stmt->fetch() ? true : false;
-    
-    echo json_encode(["session" => true, "tiene_pareja" => $tiene_pareja]);
-} else {
-    echo json_encode(["session" => false, "tiene_pareja" => false]);
+// Sin sesión, o el usuario ya no existe / está de baja
+if (!$u || (int)$u['activo'] !== 1) {
+    responder(['sesion' => false, 'tiene_pareja' => false, 'usuario' => null]);
 }
-?>
+
+responder([
+    'sesion' => true,
+    'tiene_pareja' => pareja_de((int)$u['id']) !== null,
+    'usuario' => [
+        'id' => (int)$u['id'], 'nombre' => $u['nombre'], 'email' => $u['email'],
+        'codigo' => $u['codigo'], 'rol' => $u['rol']
+    ]
+]);

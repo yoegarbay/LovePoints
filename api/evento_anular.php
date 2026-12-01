@@ -1,12 +1,10 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
+// POST evento_anular.php · Anula un evento (se queda en el historial, pero no cuenta).
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+$pareja = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$data = json_decode(file_get_contents("php://input"), true);
-
-$stmt = $pdo->prepare("UPDATE eventos SET anulado = 1 WHERE id = :id");
-$stmt->execute(['id' => $data['id']]);
-echo json_encode(["success" => true, "message" => "Evento anulado"]);
-?>
+$id = (int)($_POST['id'] ?? 0);
+evento_de_la_pareja($id, $pareja); // 404 si no es de la pareja
+$pdo->prepare('UPDATE eventos SET anulado = 1 WHERE id = :id')->execute(['id' => $id]);
+responder();

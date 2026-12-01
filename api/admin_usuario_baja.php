@@ -1,13 +1,13 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
+// POST admin_usuario_baja.php · Baja lógica (activo = 0). Solo superadmin.
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+$yo = exigir_superadmin();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$data = json_decode(file_get_contents("php://input"), true);
-if (!isset($data['id'])) { http_response_code(400); echo json_encode(["error" => "Falta el ID"]); exit; }
+$id = (int)($_POST['id'] ?? 0);
+$u = usuario_por_id($id);
+if (!$u) error_api('No encuentro ese usuario.', 404);
+if ($id === $yo) error_api('No puedes darte de baja a ti mismo.', 409);
 
-$stmt = $pdo->prepare("UPDATE usuarios SET activo = 0 WHERE id = :id");
-$stmt->execute(['id' => $data['id']]);
-echo json_encode(["success" => true, "message" => "Usuario dado de baja"]);
-?>
+$pdo->prepare('UPDATE usuarios SET activo = 0 WHERE id = :id')->execute(['id' => $id]);
+responder();

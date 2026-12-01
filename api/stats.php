@@ -1,27 +1,44 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
-session_start();
+// GET stats.php?granularidad=mes|trimestre|año&desde=&hasta=
+// Puntos netos (suma − resta, sin anulados) por persona y periodo.
+require __DIR__ . '/comun.php';
+exigir_metodo('GET');
+$pareja = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-if (!isset($_SESSION['usuario_id'])) { http_response_code(401); echo json_encode(["error" => "No autorizado"]); exit; }
+$gran = $_GET['granularidad'] ?? 'mes';
+if (!in_array($gran, ['mes', 'trimestre', 'año'], true)) error_api('La granularidad tiene que ser mes, trimestre o año.');
 
-$granularidad = $_GET['granularidad'] ?? 'mes';
-$desde = $_GET['desde'] ?? '1970-01-01';
-$hasta = $_GET['hasta'] ?? date('Y-m-d');
-$uid = $_SESSION['usuario_id'];
+$sql = 'SELECT usuario_id, fecha, coste, efecto FROM eventos WHERE usuario_id IN (:a, :b) AND anulado = 0';
+$p = ['a' => $pareja[0], 'b' => $pareja[1]];
+if (!empty($_GET['desde'])) { $sql .= ' AND fecha >= :desde'; $p['desde'] = fecha_valida($_GET['desde']); }
+if (!empty($_GET['hasta'])) { $sql .= ' AND fecha <= :hasta'; $p['hasta'] = fecha_valida($_GET['hasta']); }
+$st = $pdo->prepare($sql);
+$st->execute($p);
 
-$formato = ($granularidad === 'mes') ? '%Y-%m' : (($granularidad === 'trimestre') ? 'CONCAT(YEAR(fecha), "-T", QUARTER(fecha))' : '%Y');
+// Etiqueta del periodo: 2026-11 · 2026-T4 · 2026
+$periodo = function (string $fecha) use ($gran): string {
+    $a = substr($fecha, 0, 4);
+    $m = (int)substr($fecha, 5, 2);
+    if ($gran === 'año') return $a;
+    if ($gran === 'trimestre') return $a . '-T' . (intdiv($m - 1, 3) + 1);
+    return substr($fecha, 0, 7);
+};
 
-$sql = "SELECT DATE_FORMAT(fecha, :formato) as periodo, 
-               SUM(CASE WHEN efecto = 'resta' THEN coste ELSE 0 END) as total_gastado,
-               SUM(CASE WHEN efecto = 'suma' THEN coste ELSE 0 END) as total_ganado
-        FROM eventos 
-        WHERE usuario_id = :uid AND fecha BETWEEN :desde AND :hasta AND anulado = 0
-        GROUP BY periodo ORDER BY periodo ASC";
+$totales = []; // [periodo][usuario_id] => puntos
+foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) {
+    $clave = $periodo($e['fecha']);
+    $uid = (int)$e['usuario_id'];
+    $totales[$clave][$uid] = ($totales[$clave][$uid] ?? 0) + efecto_con_signo($e['efecto'], (float)$e['coste']);
+}
+ksort($totales);
+$periodos = array_map('strval', array_keys($totales)); // "2026" como texto, no número
 
-$stmt = $pdo->prepare($sql);
-$stmt->execute(['formato' => $formato, 'uid' => $uid, 'desde' => $desde, 'hasta' => $hasta]);
-echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
-?>
+$series = [];
+foreach ($pareja as $id) {
+    $series[] = [
+        'usuario_id' => $id,
+        'nombre' => usuario_por_id($id)['nombre'],
+        'valores' => array_map(fn($k) => round($totales[$k][$id] ?? 0, 2), $periodos)
+    ];
+}
+responder(['periodos' => $periodos, 'series' => $series]);

@@ -1,20 +1,28 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
+// GET eventos_list.php · Eventos de la pareja con filtros:
+// usuario, efecto, desde, hasta, nombre, anulado (sin él: solo no anulados; anulado=1: todos).
+require __DIR__ . '/comun.php';
+exigir_metodo('GET');
+$pareja = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
+$sql = 'SELECT e.id, e.usuario_id, u.nombre AS usuario_nombre, e.registrado_por_id, e.predefinido_id,
+               e.nombre, e.fecha, e.coste, e.efecto, e.anulado
+        FROM eventos e JOIN usuarios u ON u.id = e.usuario_id
+        WHERE e.usuario_id IN (:a, :b)';
+$p = ['a' => $pareja[0], 'b' => $pareja[1]];
 
-$query = "SELECT * FROM eventos WHERE 1=1";
-$params = [];
-if (isset($_GET['usuario'])) { $query .= " AND usuario_id = :usuario"; $params['usuario'] = $_GET['usuario']; }
-if (isset($_GET['efecto'])) { $query .= " AND efecto = :efecto"; $params['efecto'] = $_GET['efecto']; }
-if (isset($_GET['desde'])) { $query .= " AND fecha >= :desde"; $params['desde'] = $_GET['desde']; }
-if (isset($_GET['hasta'])) { $query .= " AND fecha <= :hasta"; $params['hasta'] = $_GET['hasta']; }
-if (isset($_GET['anulado'])) { $query .= " AND anulado = :anulado"; $params['anulado'] = $_GET['anulado']; }
-if (isset($_GET['nombre'])) { $query .= " AND nombre LIKE :nombre"; $params['nombre'] = '%' . $_GET['nombre'] . '%'; }
+if (!empty($_GET['usuario'])) { $sql .= ' AND e.usuario_id = :usuario'; $p['usuario'] = (int)$_GET['usuario']; }
+if (!empty($_GET['efecto']))  { $sql .= ' AND e.efecto = :efecto';      $p['efecto'] = efecto_valido($_GET['efecto']); }
+if (!empty($_GET['desde']))   { $sql .= ' AND e.fecha >= :desde';       $p['desde'] = fecha_valida($_GET['desde']); }
+if (!empty($_GET['hasta']))   { $sql .= ' AND e.fecha <= :hasta';       $p['hasta'] = fecha_valida($_GET['hasta']); }
+if (!empty($_GET['nombre']))  { $sql .= ' AND e.nombre LIKE :nombre';   $p['nombre'] = '%' . $_GET['nombre'] . '%'; }
+if (($_GET['anulado'] ?? '') !== '1') { $sql .= ' AND e.anulado = 0'; }
+$sql .= ' ORDER BY e.fecha DESC, e.id DESC';
 
-$stmt = $pdo->prepare($query);
-$stmt->execute($params);
-echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
-?>
+$st = $pdo->prepare($sql);
+$st->execute($p);
+$lista = array_map(
+    fn($e) => numeros($e, ['id', 'usuario_id', 'registrado_por_id', 'predefinido_id', 'anulado'], ['coste']),
+    $st->fetchAll(PDO::FETCH_ASSOC)
+);
+responder(['eventos' => $lista]);

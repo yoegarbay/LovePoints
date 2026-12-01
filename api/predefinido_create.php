@@ -1,16 +1,17 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
-session_start();
+// POST predefinido_create.php · Crea un predefinido (nombre único por usuario).
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+[$yo] = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$data = json_decode(file_get_contents("php://input"), true);
+$nombre = texto_obligatorio('nombre', 'El nombre es obligatorio.');
+$coste = numero_positivo('coste');
+$efecto = efecto_valido($_POST['efecto'] ?? '');
 
-$stmt = $pdo->prepare("INSERT INTO predefinidos (usuario_id, nombre, coste, efecto) VALUES (:uid, :nom, :cos, :efe)");
-$stmt->execute([
-    'uid' => $_SESSION['usuario_id'], 'nom' => $data['nombre'], 
-    'cos' => $data['coste'], 'efe' => $data['efecto']
-]);
-echo json_encode(["success" => true, "id" => $pdo->lastInsertId()]);
-?>
+$st = $pdo->prepare('SELECT COUNT(*) FROM predefinidos WHERE usuario_id = :u AND nombre = :n');
+$st->execute(['u' => $yo, 'n' => $nombre]);
+if ($st->fetchColumn() > 0) error_api('Ya tienes un predefinido con ese nombre.', 409);
+
+$st = $pdo->prepare('INSERT INTO predefinidos (usuario_id, nombre, coste, efecto) VALUES (:u, :n, :c, :e)');
+$st->execute(['u' => $yo, 'n' => $nombre, 'c' => $coste, 'e' => $efecto]);
+responder(['id' => (int)$pdo->lastInsertId()], 201);

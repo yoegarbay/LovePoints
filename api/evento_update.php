@@ -1,12 +1,18 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
+// POST evento_update.php · Edita un evento de la pareja (no anulado).
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+$pareja = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$data = json_decode(file_get_contents("php://input"), true);
+$id = (int)($_POST['id'] ?? 0);
+$evento = evento_de_la_pareja($id, $pareja);
+if ($evento['anulado'] === 1) error_api('Un evento anulado no se puede editar.', 409);
+require __DIR__ . '/_evento_datos.php';
 
-$stmt = $pdo->prepare("UPDATE eventos SET nombre=:n, fecha=:f, coste=:c, efecto=:e WHERE id=:id");
-$stmt->execute(['n'=>$data['nombre'], 'f'=>$data['fecha'], 'c'=>$data['coste'], 'e'=>$data['efecto'], 'id'=>$data['id']]);
-echo json_encode(["success" => true, "message" => "Evento actualizado"]);
-?>
+$st = $pdo->prepare('UPDATE eventos SET usuario_id = :u, predefinido_id = :p, nombre = :n, fecha = :f, coste = :c, efecto = :e
+                     WHERE id = :id');
+$st->execute([
+    'u' => $usuario_id, 'p' => $predefinido_id, 'n' => $nombre,
+    'f' => $fecha, 'c' => $coste, 'e' => $efecto, 'id' => $id
+]);
+responder();

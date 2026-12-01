@@ -1,20 +1,21 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
+// POST admin_usuario_create.php · Alta de usuario (solo superadmin).
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+exigir_superadmin();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$data = json_decode(file_get_contents("php://input"), true);
+$nombre = texto_obligatorio('nombre', 'El nombre es obligatorio.');
+$email = trim($_POST['email'] ?? '');
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) error_api('El email no es válido.');
+$password = password_valida($_POST['password'] ?? '');
+$rol = $_POST['rol'] ?? 'usuario';
+if (!in_array($rol, ['usuario', 'superadmin'], true)) error_api('Rol no válido.');
+if (email_ocupado($email)) error_api('Ya existe una cuenta con ese email.', 409);
 
-$codigo = "USR-" . strtoupper(substr(md5(uniqid()), 0, 5));
-
-try {
-    $stmt = $pdo->prepare("INSERT INTO usuarios (nombre, email, password_hash, codigo, rol, saldo_inicial, activo) VALUES (:n, :e, :p, :c, :r, :s, 1)");
-    $stmt->execute([
-        'n' => $data['nombre'], 'e' => $data['email'], 
-        'p' => password_hash($data['password'], PASSWORD_DEFAULT),
-        'c' => $codigo, 'r' => $data['rol'] ?? 'usuario', 's' => $data['saldo_inicial'] ?? 0
-    ]);
-    echo json_encode(["success" => true, "message" => "Usuario creado", "id" => $pdo->lastInsertId()]);
-} catch (PDOException $e) { http_response_code(500); echo json_encode(["error" => "Email o código duplicado"]); }
-?>
+$st = $pdo->prepare('INSERT INTO usuarios (nombre, email, password_hash, codigo, rol, activo)
+                     VALUES (:n, :e, :p, :c, :r, 1)');
+$st->execute([
+    'n' => $nombre, 'e' => $email, 'p' => password_hash($password, PASSWORD_DEFAULT),
+    'c' => generar_codigo(), 'r' => $rol
+]);
+responder(['id' => (int)$pdo->lastInsertId()], 201);

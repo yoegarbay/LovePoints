@@ -1,13 +1,15 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
-session_start();
+// POST predefinido_delete.php · Borra un predefinido propio.
+// Los eventos que lo usaban se quedan, pero sin predefinido_id.
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+[$yo] = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$data = json_decode(file_get_contents("php://input"), true);
+$id = (int)($_POST['id'] ?? 0);
+$st = $pdo->prepare('SELECT COUNT(*) FROM predefinidos WHERE id = :id AND usuario_id = :u');
+$st->execute(['id' => $id, 'u' => $yo]);
+if ($st->fetchColumn() == 0) error_api('No encuentro ese predefinido.', 404);
 
-$stmt = $pdo->prepare("DELETE FROM predefinidos WHERE id = :id AND usuario_id = :uid");
-$stmt->execute(['id' => $data['id'], 'uid' => $_SESSION['usuario_id']]);
-echo json_encode(["success" => true, "message" => "Eliminado"]);
-?>
+$pdo->prepare('UPDATE eventos SET predefinido_id = NULL WHERE predefinido_id = :id')->execute(['id' => $id]);
+$pdo->prepare('DELETE FROM predefinidos WHERE id = :id AND usuario_id = :u')->execute(['id' => $id, 'u' => $yo]);
+responder();

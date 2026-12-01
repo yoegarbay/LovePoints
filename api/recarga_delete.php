@@ -1,13 +1,10 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
-session_start();
+// POST recarga_delete.php · Borra una recarga de la pareja.
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+$pareja = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$data = json_decode(file_get_contents("php://input"), true);
-
-$stmt = $pdo->prepare("DELETE FROM recargas WHERE id = :id AND usuario_id = :uid");
-$stmt->execute(['id' => $data['id'], 'uid' => $_SESSION['usuario_id']]);
-echo json_encode(["success" => true, "message" => "Recarga eliminada"]);
-?>
+$st = $pdo->prepare('DELETE FROM recargas WHERE id = :id AND usuario_id IN (:a, :b)');
+$st->execute(['id' => (int)($_POST['id'] ?? 0), 'a' => $pareja[0], 'b' => $pareja[1]]);
+if ($st->rowCount() === 0) error_api('No encuentro esa recarga.', 404);
+responder();

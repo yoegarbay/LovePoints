@@ -1,9 +1,14 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
+// GET admin_usuarios_list.php · Todos los usuarios con su pareja (solo superadmin).
+require __DIR__ . '/comun.php';
+exigir_metodo('GET');
+exigir_superadmin();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$stmt = $pdo->query("SELECT id, nombre, email, codigo, rol, saldo_inicial, activo FROM usuarios");
-echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
-?>
+$st = $pdo->query('SELECT id, nombre, email, codigo, rol, activo FROM usuarios ORDER BY nombre');
+$lista = [];
+foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $u) {
+    $otro = pareja_de((int)$u['id']);
+    $u['pareja_nombre'] = $otro !== null ? usuario_por_id($otro)['nombre'] : null;
+    $lista[] = numeros($u, ['id', 'activo']);
+}
+responder(['usuarios' => $lista]);

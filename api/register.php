@@ -1,34 +1,23 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
+// POST register.php · Crea la cuenta, genera el código y deja la sesión iniciada.
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["ok" => false, "error" => "Método no permitido"]); exit; }
+$nombre = texto_obligatorio('nombre', 'El nombre es obligatorio.');
+$email = trim($_POST['email'] ?? '');
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) error_api('El email no es válido.');
+$password = password_valida($_POST['password'] ?? '');
+$saldo = opcional('saldo_inicial');
+if ($saldo !== null && !is_numeric($saldo)) error_api('El saldo inicial tiene que ser un número.');
+if (email_ocupado($email)) error_api('Ya existe una cuenta con ese email.', 409);
 
-// Recibimos por $_POST
-$email = $_POST['email'] ?? '';
-$password = $_POST['password'] ?? '';
-$nombre = $_POST['nombre'] ?? '';
-$saldo_inicial = $_POST['saldo_inicial'] ?? 0;
+$codigo = generar_codigo();
+$st = $pdo->prepare('INSERT INTO usuarios (nombre, email, password_hash, codigo, rol, saldo_inicial, activo)
+                     VALUES (:n, :e, :p, :c, \'usuario\', :s, 1)');
+$st->execute([
+    'n' => $nombre, 'e' => $email, 'p' => password_hash($password, PASSWORD_DEFAULT),
+    'c' => $codigo, 's' => $saldo
+]);
 
-if (empty($email) || empty($password) || empty($nombre)) { 
-    http_response_code(400); 
-    echo json_encode(["ok" => false, "error" => "Faltan campos obligatorios"]); 
-    exit; 
-}
-
-$codigo = "USR-" . strtoupper(substr(md5(uniqid()), 0, 5));
-
-try {
-    $stmt = $pdo->prepare("INSERT INTO usuarios (nombre, email, password_hash, codigo, rol, saldo_inicial, activo) VALUES (:n, :e, :p, :c, 'usuario', :s, 1)");
-    $stmt->execute([
-        'n' => $nombre, 'e' => $email, 
-        'p' => password_hash($password, PASSWORD_DEFAULT), 
-        'c' => $codigo, 's' => $saldo_inicial
-    ]);
-    echo json_encode(["ok" => true, "codigo" => $codigo]);
-} catch (PDOException $e) { 
-    http_response_code(500); 
-    echo json_encode(["ok" => false, "error" => "El email ya está registrado"]); 
-}
-?>
+$_SESSION['usuario_id'] = (int)$pdo->lastInsertId();
+responder(['codigo' => $codigo], 201);

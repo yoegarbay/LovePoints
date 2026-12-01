@@ -1,11 +1,13 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
-session_start();
+// GET recargas_list.php · Recargas de las dos personas de la pareja.
+require __DIR__ . '/comun.php';
+exigir_metodo('GET');
+$pareja = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$stmt = $pdo->prepare("SELECT * FROM recargas WHERE usuario_id = :uid ORDER BY fecha DESC");
-$stmt->execute(['uid' => $_SESSION['usuario_id']]);
-echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
-?>
+$st = $pdo->prepare('SELECT r.id, r.usuario_id, u.nombre AS usuario_nombre, r.importe, r.fecha, r.motivo
+                     FROM recargas r JOIN usuarios u ON u.id = r.usuario_id
+                     WHERE r.usuario_id IN (:a, :b)
+                     ORDER BY r.fecha DESC, r.id DESC');
+$st->execute(['a' => $pareja[0], 'b' => $pareja[1]]);
+$lista = array_map(fn($r) => numeros($r, ['id', 'usuario_id'], ['importe']), $st->fetchAll(PDO::FETCH_ASSOC));
+responder(['recargas' => $lista]);

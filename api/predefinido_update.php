@@ -1,13 +1,22 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
-session_start();
+// POST predefinido_update.php · Edita un predefinido propio.
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+[$yo] = exigir_pareja();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-$data = json_decode(file_get_contents("php://input"), true);
+$id = (int)($_POST['id'] ?? 0);
+$nombre = texto_obligatorio('nombre', 'El nombre es obligatorio.');
+$coste = numero_positivo('coste');
+$efecto = efecto_valido($_POST['efecto'] ?? '');
 
-$stmt = $pdo->prepare("UPDATE predefinidos SET nombre=:n, coste=:c, efecto=:e WHERE id=:id AND usuario_id=:uid");
-$stmt->execute(['n'=>$data['nombre'], 'c'=>$data['coste'], 'e'=>$data['efecto'], 'id'=>$data['id'], 'uid'=>$_SESSION['usuario_id']]);
-echo json_encode(["success" => true, "message" => "Actualizado"]);
-?>
+$st = $pdo->prepare('SELECT COUNT(*) FROM predefinidos WHERE id = :id AND usuario_id = :u');
+$st->execute(['id' => $id, 'u' => $yo]);
+if ($st->fetchColumn() == 0) error_api('No encuentro ese predefinido.', 404);
+
+$st = $pdo->prepare('SELECT COUNT(*) FROM predefinidos WHERE usuario_id = :u AND nombre = :n AND id <> :id');
+$st->execute(['u' => $yo, 'n' => $nombre, 'id' => $id]);
+if ($st->fetchColumn() > 0) error_api('Ya tienes un predefinido con ese nombre.', 409);
+
+$st = $pdo->prepare('UPDATE predefinidos SET nombre = :n, coste = :c, efecto = :e WHERE id = :id AND usuario_id = :u');
+$st->execute(['n' => $nombre, 'c' => $coste, 'e' => $efecto, 'id' => $id, 'u' => $yo]);
+responder();

@@ -1,9 +1,8 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-session_start();
+// POST logout.php · Cierra la sesión.
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["error" => "Método no permitido"]); exit; }
-
-session_unset(); session_destroy();
-echo json_encode(["success" => true, "message" => "Sesión cerrada"]);
-?>
+$_SESSION = [];
+session_destroy();
+responder();

@@ -1,34 +1,22 @@
 <?php
-header("Content-Type: application/json; charset=UTF-8");
-require_once '../config/database.php';
-/** @var PDO $pdo */
-session_start();
+// POST pareja_vincular.php · Vincula con la persona de ese código. Los dos deben estar sin pareja.
+require __DIR__ . '/comun.php';
+exigir_metodo('POST');
+$yo = exigir_sesion();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(["ok" => false, "error" => "Método no permitido"]); exit; }
-if (!isset($_SESSION['usuario_id'])) { http_response_code(401); echo json_encode(["ok" => false, "error" => "No autorizado"]); exit; }
+$codigo = strtoupper(trim($_POST['codigo'] ?? ''));
+if (!preg_match('/^[A-Z]{3}[0-9]{4}$/', $codigo)) error_api('El código son 3 letras y 4 números, por ejemplo ABC1234.');
 
-// Recibimos por $_POST
-$codigo_pareja = $_POST['codigo'] ?? '';
-$mi_id = $_SESSION['usuario_id'];
+$st = $pdo->prepare('SELECT id FROM usuarios WHERE codigo = :c AND activo = 1');
+$st->execute(['c' => $codigo]);
+$otro = $st->fetchColumn();
 
-if (empty($codigo_pareja)) { http_response_code(400); echo json_encode(["ok" => false, "error" => "Falta el código"]); exit; }
+if (!$otro) error_api('No hay nadie con ese código.', 404);
+$otro = (int)$otro;
+if ($otro === $yo) error_api('Ese es tu propio código: pide el de tu pareja.');
+if (pareja_de($yo) !== null) error_api('Ya tienes pareja vinculada.', 409);
+if (pareja_de($otro) !== null) error_api('Esa persona ya tiene pareja.', 409);
 
-$stmt = $pdo->prepare("SELECT id FROM usuarios WHERE codigo = :codigo");
-$stmt->execute(['codigo' => $codigo_pareja]);
-$pareja = $stmt->fetch(PDO::FETCH_ASSOC);
-
-if (!$pareja) { http_response_code(404); echo json_encode(["ok" => false, "error" => "Código no válido"]); exit; }
-if ($pareja['id'] == $mi_id) { http_response_code(400); echo json_encode(["ok" => false, "error" => "No puedes vincularte a ti mismo"]); exit; }
-
-try {
-    $del = $pdo->prepare("DELETE FROM parejas WHERE usuario_1_id IN (:u1, :u2) OR usuario_2_id IN (:u1, :u2)");
-    $del->execute(['u1' => $mi_id, 'u2' => $pareja['id']]);
-
-    $ins = $pdo->prepare("INSERT INTO parejas (usuario_1_id, usuario_2_id) VALUES (:u1, :u2)");
-    $ins->execute(['u1' => $mi_id, 'u2' => $pareja['id']]);
-    
-    echo json_encode(["ok" => true]);
-} catch (Exception $e) {
-    http_response_code(500); echo json_encode(["ok" => false, "error" => "Error al vincular"]);
-}
-?>
+$st = $pdo->prepare('INSERT INTO parejas (usuario_1_id, usuario_2_id) VALUES (:a, :b)');
+$st->execute(['a' => $yo, 'b' => $otro]);
+responder();
