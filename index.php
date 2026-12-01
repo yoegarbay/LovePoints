@@ -22,7 +22,7 @@ $url_registro = 'registro.php';
   <title><?= htmlspecialchars($titulo) ?></title>
   <meta name="description" content="<?= htmlspecialchars($descripcion) ?>">
   <meta name="theme-color" content="#7254D1">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
 
